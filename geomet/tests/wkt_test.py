@@ -221,6 +221,39 @@ class PointDumpsTestCase(unittest.TestCase):
                          str(ar.exception))
 
 
+class DimensionMarkerLoadsTestCase(unittest.TestCase):
+
+    def test_top_level_markers_preserve_coordinates(self):
+        cases = [
+            ('POINT Z (1 2 3)', 'POINT (1 2 3)'),
+            ('POINT M (1 2 7)', 'POINT (1 2 7)'),
+            ('LINESTRING ZM (1 2 3 4, 5 6 7 8)',
+             'LINESTRING (1 2 3 4, 5 6 7 8)'),
+            ('POLYGON Z EMPTY', 'POLYGON EMPTY'),
+            ('SRID=4326;POINT Z(1 2 3)', 'SRID=4326;POINT (1 2 3)'),
+        ]
+        for marked, unmarked in cases:
+            with self.subTest(wkt=marked):
+                self.assertEqual(wkt.loads(marked), wkt.loads(unmarked))
+
+    def test_collection_members_can_have_markers(self):
+        marked = (
+            'GEOMETRYCOLLECTION ZM (POINT ZM (1 2 3 4), '
+            'GEOMETRYCOLLECTION ZM (POINT ZM EMPTY, '
+            'LINESTRING ZM (1 2 3 4, 5 6 7 8)))'
+        )
+        unmarked = (
+            'GEOMETRYCOLLECTION (POINT (1 2 3 4), '
+            'GEOMETRYCOLLECTION (POINT EMPTY, '
+            'LINESTRING (1 2 3 4, 5 6 7 8)))'
+        )
+        self.assertEqual(wkt.loads(marked), wkt.loads(unmarked))
+
+    def test_repeated_markers_are_invalid(self):
+        with self.assertRaises(ValueError):
+            wkt.loads('POINT Z M (1 2 3)')
+
+
 class PointLoadsTestCase(unittest.TestCase):
 
     def test_2d(self):

@@ -117,9 +117,19 @@ def _assert_next_token(sequence, expected):
         )
 
 
+def _next_geometry_body_token(tokens):
+    token = next(tokens)
+    if token in ('Z', 'M', 'ZM'):
+        token = next(tokens)
+    return token
+
+
 def loads(string):
     """
     Construct a GeoJSON `dict` from WKT (`string`).
+
+    Explicit Z, M and ZM markers are accepted. Coordinates are kept as
+    supplied without checking their count against the marker.
     """
     tokens = _tokenize_wkt(string)
     geom_type_or_srid = next(tokens)
@@ -140,7 +150,7 @@ def loads(string):
     if importer is None:
         _unsupported_geom_type(geom_type)
 
-    peek = next(tokens)
+    peek = _next_geometry_body_token(tokens)
     if peek == 'EMPTY':
         if geom_type == 'GEOMETRYCOLLECTION':
             return dict(type='GeometryCollection', geometries=[])
@@ -649,7 +659,8 @@ def _load_geometrycollection(tokens, string):
             else:
                 geom_type = t
                 load_func = _loads_registry.get(geom_type)
-                geom = load_func(tokens, string)
+                body = _next_geometry_body_token(tokens)
+                geom = load_func(itertools.chain([body], tokens), string)
                 geoms.append(geom)
         except (StopIteration, tokenize.TokenError):
             raise ValueError(INVALID_WKT_FMT % string)
