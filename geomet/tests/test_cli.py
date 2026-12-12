@@ -23,3 +23,9 @@ def test_stdin_explicit():
         shell=True)
     expected = '{"coordinates": [0.99999, 0.999999], "type": "Point"}'
     assert result.decode('utf-8').strip() == expected
+
+
+def test_wkb_output():
+    result = subprocess.check_output(
+        ['geomet', '--wkb', 'POINT (1 2)'])
+    assert result == b'00000000013ff00000000000004000000000000000\n'

@@ -108,7 +108,7 @@ def cli(input, verbose, quiet, output_format, precision, indent):
                 precision=precision
             )
             logger.debug("Output: %r", output)
-            stdout.write(output)
+            stdout.write(output.decode('ascii') if isinstance(output, bytes) else output)
             stdout.write('\n')
         sys.exit(0)
     except Exception:
