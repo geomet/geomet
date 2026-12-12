@@ -249,6 +249,18 @@ class DimensionMarkerLoadsTestCase(unittest.TestCase):
         )
         self.assertEqual(wkt.loads(marked), wkt.loads(unmarked))
 
+    def test_truncated_after_marker_raises_value_error(self):
+        for text in (
+            'POINT Z',
+            'LINESTRING ZM',
+            'GEOMETRYCOLLECTION ZM',
+            'GEOMETRYCOLLECTION (POINT M',
+            'SRID=4326;POINT Z',
+        ):
+            with self.subTest(wkt=text):
+                with self.assertRaises(ValueError):
+                    wkt.loads(text)
+
     def test_repeated_markers_are_invalid(self):
         with self.assertRaises(ValueError):
             wkt.loads('POINT Z M (1 2 3)')
