@@ -908,7 +908,7 @@ def _load_geometrycollection(big_endian, type_bytes, data_bytes):
     geometries = []
     [num_geoms] = struct.unpack('%sl' % endian_token,
                                 as_bin_str(take(4, data_bytes)))
-    while True:
+    while len(geometries) != num_geoms:
         geometry = loads(data_bytes)
         if is_m:
             _check_dimensionality(geometry, 4)
@@ -917,8 +917,6 @@ def _load_geometrycollection(big_endian, type_bytes, data_bytes):
         # TODO(LB): Add type assertions for the geometry; collections should
         # not mix 2d, 3d, 4d, etc.
         geometries.append(geometry)
-        if len(geometries) == num_geoms:
-            break
 
     return dict(type='GeometryCollection', geometries=geometries)
 
