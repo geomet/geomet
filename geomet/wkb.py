@@ -38,6 +38,11 @@ LITTLE_ENDIAN = b'\x01'
 #: field follows.
 SRID_FLAG = b'\x20'
 
+#: High byte bit flags in a 4-byte EWKB geometry type field.
+EWKB_Z_FLAG = 0x80
+EWKB_M_FLAG = 0x40
+EWKB_SRID_FLAG = 0x20
+
 #: Mapping of GeoJSON geometry types to the "2D" 4-byte binary string
 #: representation for WKB. "2D" indicates that the geometry is 2-dimensional,
 #: X and Y components.
@@ -111,6 +116,12 @@ _BINARY_TO_GEOM_TYPE = dict(
             for wkb_map in _WKB.values()))
 )
 
+_EWKB_DIM_TO_WKB = {
+    EWKB_Z_FLAG: WKB_Z,
+    EWKB_M_FLAG: WKB_M,
+    EWKB_Z_FLAG | EWKB_M_FLAG: WKB_ZM,
+}
+
 _INT_TO_DIM_LABEL = {2: '2D', 3: 'Z', 4: 'ZM'}
 
 
@@ -119,16 +130,23 @@ def _get_geom_type(type_bytes):
 
     :param type_bytes:
         4 byte string in big endian byte order containing a WKB type number.
-        It may also contain a "has SRID" flag in the high byte (the first type,
-        since this is big endian byte order), indicated as 0x20. If the SRID
-        flag is not set, the high byte will always be null (0x00).
+        It may also contain EWKB flags in the high byte (the first byte,
+        since this is big endian byte order): 0x20 ("has SRID"), 0x80 (Z),
+        and 0x40 (M). If no flags are set, the high byte will always be null
+        (0x00).
     :returns:
-        3-tuple ofGeoJSON geometry type label, the bytes representing the
-        geometry type, and a separate "has SRID" flag. If the input
-        `type_bytes` contains an SRID flag, it will be removed.
+        3-tuple of GeoJSON geometry type label, the bytes representing the
+        geometry type (normalized to ISO WKB dimension offsets), and a
+        separate "has SRID" flag. If the input `type_bytes` contains an SRID
+        or EWKB dimensionality flag, it will be stripped/normalized.
 
         >>> # Z Point, with SRID flag
         >>> _get_geom_type(b'\\x20\\x00\\x03\\xe9') == (
+        ... 'Point', b'\\x00\\x00\\x03\\xe9', True)
+        True
+
+        >>> # EWKB Z Point, with SRID flag (0x80 | 0x20 == 0xa0)
+        >>> _get_geom_type(b'\\xa0\\x00\\x00\\x01') == (
         ... 'Point', b'\\x00\\x00\\x03\\xe9', True)
         True
 
@@ -138,17 +156,20 @@ def _get_geom_type(type_bytes):
         True
 
     """
-    # slice off the high byte, which may contain the SRID flag
-    high_byte = bytes([type_bytes[0]])
-    has_srid = high_byte == b'\x20'
-    if has_srid:
-        # replace the high byte with a null byte
-        type_bytes = as_bin_str(b'\x00' + type_bytes[1:])
-    else:
-        type_bytes = as_bin_str(type_bytes)
+    # decode EWKB flags from the high byte
+    high_byte = type_bytes[0]
+    has_srid = bool(high_byte & EWKB_SRID_FLAG)
+    dim_flags = high_byte & (EWKB_Z_FLAG | EWKB_M_FLAG)
+    other_flags = high_byte & ~(EWKB_SRID_FLAG | EWKB_Z_FLAG | EWKB_M_FLAG)
+    type_bytes = as_bin_str(bytes([other_flags]) + type_bytes[1:])
 
     # look up the geometry type
     geom_type = _BINARY_TO_GEOM_TYPE.get(type_bytes)
+    if geom_type is not None and dim_flags:
+        if type_bytes in WKB_2D.values():
+            type_bytes = _EWKB_DIM_TO_WKB[dim_flags][geom_type]
+        else:
+            geom_type = None
     return geom_type, type_bytes, has_srid
 
 
@@ -749,10 +770,17 @@ def _load_multipoint(big_endian, type_bytes, data_bytes):
 
         if big_endian:
             assert point_endian == BIG_ENDIAN
-            assert point_type == _WKB[dim]['Point']
+            sub_geom_type, sub_type_bytes, sub_has_srid = _get_geom_type(
+                point_type
+            )
         else:
             assert point_endian == LITTLE_ENDIAN
-            assert point_type[::-1] == _WKB[dim]['Point']
+            sub_geom_type, sub_type_bytes, sub_has_srid = _get_geom_type(
+                point_type[::-1]
+            )
+        assert not sub_has_srid
+        assert sub_geom_type == 'Point'
+        assert sub_type_bytes == _WKB[dim]['Point']
 
         coords.append(list(values))
         if len(coords) == num_points:
@@ -791,10 +819,17 @@ def _load_multilinestring(big_endian, type_bytes, data_bytes):
         ls_type = as_bin_str(take(4, data_bytes))
         if big_endian:
             assert ls_endian == BIG_ENDIAN
-            assert ls_type == _WKB[dim]['LineString']
+            sub_geom_type, sub_type_bytes, sub_has_srid = _get_geom_type(
+                ls_type
+            )
         else:
             assert ls_endian == LITTLE_ENDIAN
-            assert ls_type[::-1] == _WKB[dim]['LineString']
+            sub_geom_type, sub_type_bytes, sub_has_srid = _get_geom_type(
+                ls_type[::-1]
+            )
+        assert not sub_has_srid
+        assert sub_geom_type == 'LineString'
+        assert sub_type_bytes == _WKB[dim]['LineString']
 
         [num_verts] = struct.unpack('%sl' % endian_token,
                                     as_bin_str(take(4, data_bytes)))
@@ -842,10 +877,17 @@ def _load_multipolygon(big_endian, type_bytes, data_bytes):
         poly_type = as_bin_str(take(4, data_bytes))
         if big_endian:
             assert poly_endian == BIG_ENDIAN
-            assert poly_type == _WKB[dim]['Polygon']
+            sub_geom_type, sub_type_bytes, sub_has_srid = _get_geom_type(
+                poly_type
+            )
         else:
             assert poly_endian == LITTLE_ENDIAN
-            assert poly_type[::-1] == _WKB[dim]['Polygon']
+            sub_geom_type, sub_type_bytes, sub_has_srid = _get_geom_type(
+                poly_type[::-1]
+            )
+        assert not sub_has_srid
+        assert sub_geom_type == 'Polygon'
+        assert sub_type_bytes == _WKB[dim]['Polygon']
 
         [num_rings] = struct.unpack('%sl' % endian_token,
                                     as_bin_str(take(4, data_bytes)))
