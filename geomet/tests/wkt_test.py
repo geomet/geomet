@@ -124,6 +124,24 @@ class WKTTestCase(unittest.TestCase):
         geom = dict(type='GeometryCollection', geometries=[])
         self.assertEqual('GEOMETRYCOLLECTION EMPTY', wkt.dumps(geom))
 
+    def test_loads_empty_geoms_with_srid(self):
+        for name in ('Point', 'LineString', 'Polygon', 'MultiPoint',
+                     'MultiLineString', 'MultiPolygon', 'GeometryCollection'):
+            with self.subTest(name=name):
+                field = ('geometries' if name == 'GeometryCollection'
+                         else 'coordinates')
+                geom = {'type': name, field: [], 'meta': {'srid': 3857}}
+                text = 'SRID=3857;%s EMPTY' % name.upper()
+                self.assertEqual(wkt.loads(text), geom)
+
+    def test_dumps_empty_geoms_with_srid(self):
+        point = {'type': 'Point', 'coordinates': [], 'meta': {'srid': 3857}}
+        collection = {'type': 'GeometryCollection', 'geometries': [],
+                      'crs': {'properties': {'name': 'EPSG3857'}}}
+        self.assertEqual(wkt.dumps(point), 'SRID=3857;POINT EMPTY')
+        self.assertEqual(wkt.dumps(collection),
+                         'SRID=3857;GEOMETRYCOLLECTION EMPTY')
+
     def test_malformed_geojson(self):
         bad_geojson = [
             # GEOMETRYCOLLECTIONs have 'geometries', not coordinates

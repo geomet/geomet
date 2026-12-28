@@ -76,16 +76,17 @@ def dumps(obj, decimals=16):
 
         # Check for empty cases
         if geom_type == 'GeometryCollection':
-            if len(obj['geometries']) == 0:
-                return 'GEOMETRYCOLLECTION EMPTY'
+            empty = len(obj['geometries']) == 0
         else:
             # Geom has no coordinate values at all, and must be empty.
-            if len(list(util.flatten_multi_dim(obj['coordinates']))) == 0:
-                return '%s EMPTY' % geom_type.upper()
+            empty = len(list(util.flatten_multi_dim(obj['coordinates']))) == 0
     except KeyError:
         raise geomet.InvalidGeoJSONException('Invalid GeoJSON: %s' % obj)
 
-    result = exporter(obj, decimals)
+    if empty:
+        result = '%s EMPTY' % geom_type.upper()
+    else:
+        result = exporter(obj, decimals)
     # Try to get the SRID from `meta.srid`
     meta_srid = obj.get('meta', {}).get('srid')
     # Also try to get it from `crs.properties.name`:
@@ -143,14 +144,14 @@ def loads(string):
     peek = next(tokens)
     if peek == 'EMPTY':
         if geom_type == 'GEOMETRYCOLLECTION':
-            return dict(type='GeometryCollection', geometries=[])
+            result = dict(type='GeometryCollection', geometries=[])
         else:
-            return dict(type=_type_map_caps_to_mixed[geom_type],
-                        coordinates=[])
-
-    # Put the peeked element back on the head of the token generator
-    tokens = itertools.chain([peek], tokens)
-    result = importer(tokens, string)
+            result = dict(type=_type_map_caps_to_mixed[geom_type],
+                          coordinates=[])
+    else:
+        # Put the peeked element back on the head of the token generator
+        tokens = itertools.chain([peek], tokens)
+        result = importer(tokens, string)
     if srid is not None:
         result['meta'] = dict(srid=srid)
     return result
