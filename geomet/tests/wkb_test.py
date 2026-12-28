@@ -51,6 +51,12 @@ class WKBTestCase(unittest.TestCase):
         with self.assertRaises(ValueError):
             wkb.dumps(gc)
 
+    def test_loads_empty_geometry_collection(self):
+        expected = dict(type='GeometryCollection', geometries=[])
+        for encoded in ('000000000700000000', '010700000000000000'):
+            with self.subTest(encoded=encoded):
+                self.assertEqual(expected, wkb.loads(bytes.fromhex(encoded)))
+
 
 class PointTestCase(unittest.TestCase):
 
