@@ -91,8 +91,8 @@ def dumps(obj, decimals=16):
     # Also try to get it from `crs.properties.name`:
     crs_srid = obj.get('crs', {}).get('properties', {}).get('name')
     if crs_srid is not None:
-        # Shave off the EPSG prefix to give us the SRID:
-        crs_srid = crs_srid.replace('EPSG', '')
+        # Shave off the EPSG or EPSG: prefix to give us the SRID:
+        crs_srid = crs_srid.replace('EPSG:', '').replace('EPSG', '')
 
     if (meta_srid is not None and
             crs_srid is not None and
