@@ -68,6 +68,14 @@ jobs:
     code_checkout:
         <<: *py39_container
         steps:
+            # The python slim images ship without git and ssh. Install them
+            # so `checkout` can use the official git client over SSH.
+            - run:
+                name: Install git and ssh
+                command: |
+                    apt-get update
+                    apt-get install -y --no-install-recommends \
+                        git openssh-client
             - checkout
             - attach_workspace:
                 at: ~/project
