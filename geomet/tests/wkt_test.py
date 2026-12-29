@@ -1298,3 +1298,17 @@ class TestMisc(unittest.TestCase):
 
         expected = 'Expected "b" but found "a"'
         self.assertEqual(expected, str(ar.exception))
+
+
+class CrsNameDumpsTestCase(unittest.TestCase):
+
+    def test_epsg_colon_crs_name(self):
+        geom = {
+            'type': 'Point',
+            'coordinates': [1, 2],
+            'crs': {'type': 'name', 'properties': {'name': 'EPSG:4326'}},
+        }
+        expected = 'SRID=4326;POINT (1 2)'
+        self.assertEqual(expected, wkt.dumps(geom, decimals=0))
+        geom['meta'] = {'srid': 4326}
+        self.assertEqual(expected, wkt.dumps(geom, decimals=0))

@@ -13,7 +13,7 @@
 #  limitations under the License.
 
 from geomet.esri import _extract_geojson_srid
-from geomet import InvalidGeoJSONException
+from geomet import InvalidGeoJSONException, wkb
 from geomet import esri
 import os
 import json
@@ -399,6 +399,20 @@ class TestGeoJSONtoEsriJSONCustomSRID(unittest.TestCase):
             100.0, 1.0], [100.0, 0.0]]], 'spatialReference': {'wkid': 2263}}
         self.assertEqual(esri.dumps(gj_polygon, srid=2263),
                          vcheck)
+
+
+class CrsNameTestCase(unittest.TestCase):
+
+    def test_dumps_wkb_loads_result_with_srid(self):
+        # wkb.loads names the CRS "EPSG4326", without a colon.
+        geom = wkb.loads(wkb.dumps(
+            {"type": "Point", "coordinates": [1.0, 2.0],
+             "meta": {"srid": 4326}}
+        ))
+        self.assertEqual(
+            esri.dumps(geom),
+            {"x": 1.0, "y": 2.0, "spatialReference": {"wkid": 4326}},
+        )
 
 
 if __name__ == "__main__":
