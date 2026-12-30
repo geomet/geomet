@@ -1352,3 +1352,47 @@ class GeometryCollectionTestCase(unittest.TestCase):
 
     def test_loads_2d_srid1234(self):
         self.assertEqual(self.gc2d_srid1234, wkb.loads(self.gc2d_srid1234_wkb))
+
+    def test_loads_multipoint_member(self):
+        gc = dict(type='GeometryCollection', geometries=[
+            dict(type='MultiPoint', coordinates=[[1.0, 2.0], [3.0, 4.0]]),
+        ])
+        gc_wkb = (
+            b'\x00'  # big endian
+            b'\x00\x00\x00\x07'  # 2d geometry collection
+            b'\x00\x00\x00\x01'  # 1 geometry in the collection
+            b'\x00'
+            b'\x00\x00\x00\x04'  # 2d multipoint
+            b'\x00\x00\x00\x02'  # 2 points
+            b'\x00'
+            b'\x00\x00\x00\x01'  # 2d point
+            b'?\xf0\x00\x00\x00\x00\x00\x00'
+            b'@\x00\x00\x00\x00\x00\x00\x00'
+            b'\x00'
+            b'\x00\x00\x00\x01'  # 2d point
+            b'@\x08\x00\x00\x00\x00\x00\x00'
+            b'@\x10\x00\x00\x00\x00\x00\x00'
+        )
+        self.assertEqual(gc_wkb, wkb.dumps(gc))
+        self.assertEqual(gc, wkb.loads(gc_wkb))
+
+    def test_loads_nested(self):
+        for members in (self.gc2d, self.gc3d, self.gc4d):
+            gc = dict(type='GeometryCollection', geometries=[
+                members['geometries'][0],
+                dict(type='GeometryCollection', geometries=[members]),
+            ])
+            for big_endian in (True, False):
+                with self.subTest(gc=gc, big_endian=big_endian):
+                    gc_wkb = wkb.dumps(gc, big_endian=big_endian)
+                    self.assertEqual(gc, wkb.loads(gc_wkb))
+
+    def test_loads_nested_mixed_dimensions(self):
+        gc = dict(type='GeometryCollection', geometries=[
+            dict(type='Point', coordinates=[0.0, 1.0]),
+            self.gc3d,
+        ])
+        with self.assertRaises(Exception) as ar:
+            wkb.loads(wkb.dumps(gc))
+        self.assertEqual('Cannot mix dimensionality in a geometry',
+                         str(ar.exception))

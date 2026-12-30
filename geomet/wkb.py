@@ -872,18 +872,18 @@ def _load_multipolygon(big_endian, type_bytes, data_bytes):
 
 
 def _check_dimensionality(geom, num_dims):
-    def first_geom(gc):
-        for g in gc['geometries']:
-            if not g['type'] == 'GeometryCollection':
-                return g
+    if geom['type'] == 'GeometryCollection':
+        for g in geom['geometries']:
+            _check_dimensionality(g, num_dims)
+        return
 
     first_vert = {
         'Point': lambda x: x['coordinates'],
         'LineString': lambda x: x['coordinates'][0],
         'Polygon': lambda x: x['coordinates'][0][0],
+        'MultiPoint': lambda x: x['coordinates'][0],
         'MultiLineString': lambda x: x['coordinates'][0][0],
         'MultiPolygon': lambda x: x['coordinates'][0][0][0],
-        'GeometryCollection': first_geom,
     }
     if not len(first_vert[geom['type']](geom)) == num_dims:
         error = 'Cannot mix dimensionality in a geometry'
