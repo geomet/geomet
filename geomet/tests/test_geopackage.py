@@ -17,6 +17,7 @@ import unittest
 from io import BytesIO
 
 from geomet import geopackage
+from geomet import wkb
 
 
 def build_header(
@@ -58,10 +59,10 @@ class TestGeoPackageLoads(unittest.TestCase):
             b'\x00'
             b'\x03'
             b'\xe6\x10\x00\x00'
-            # Envelope
-            b'\xf0\x9e\xa0\xa7\x05;#@hZ\xbd\x93\x83GC@'
-            # Envelope
-            b'\xf0\x9e\xa0\xa7\x05;#@hZ\xbd\x93\x83GC@'
+            # Envelope (minx, maxx)
+            b'\xf0\x9e\xa0\xa7\x05;#@\xf0\x9e\xa0\xa7\x05;#@'
+            # Envelope (miny, maxy)
+            b'hZ\xbd\x93\x83GC@hZ\xbd\x93\x83GC@'
             # WKB
             b'\x01\x01\x00\x00\x00\xf0\x9e\xa0\xa7\x05;#@hZ\xbd\x93\x83GC@'
         )
@@ -130,9 +131,61 @@ class TestGeoPackageLoads(unittest.TestCase):
                     [20.0, 20.0]
                 ]
             ],
-            'bbox': (20.0, 170.0, 10.0, 140.0)
+            'bbox': (20.0, 10.0, 170.0, 140.0)
         }
         self.assertEqual(expected, geopackage.loads(gpkg))
+
+
+class TestEnvelopeOrder(unittest.TestCase):
+    """
+    GeoJSON orders a bbox as (minx, miny, maxx, maxy), a geopackage
+    envelope is ordered as (minx, maxx, miny, maxy).
+    """
+    CASES = (
+        # envelope indicator, envelope, bbox
+        (1, (1.0, 5.0, 2.0, 6.0), (1.0, 2.0, 5.0, 6.0)),
+        (2, (1.0, 5.0, 2.0, 6.0, 3.0, 7.0), (1.0, 2.0, 3.0, 5.0, 6.0, 7.0)),
+        (4, (1.0, 5.0, 2.0, 6.0, 3.0, 7.0, 4.0, 8.0),
+            (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)),
+    )
+
+    def _build_gpkg(self, token, indicator, envelope, geom):
+        little_endian = token == '<'
+        return (
+            struct.pack(
+                '%sBBBBI%dd' % (token, len(envelope)),
+                0x47, 0x50, 0, (indicator << 1) | little_endian, 4326,
+                *envelope
+            )
+            + wkb.dumps(geom, big_endian=not little_endian)
+        )
+
+    def test_loads_and_dumps(self):
+        geom = {
+            'type': 'LineString',
+            'coordinates': [[1.0, 2.0], [5.0, 6.0]],
+        }
+        for token in '<>':
+            for indicator, envelope, bbox in self.CASES:
+                with self.subTest(token=token, indicator=indicator):
+                    gpkg = self._build_gpkg(token, indicator, envelope, geom)
+
+                    self.assertEqual(bbox, geopackage.loads(gpkg)['bbox'])
+                    for obj_bbox in (bbox, list(bbox)):
+                        obj = dict(geom, bbox=obj_bbox, meta={'srid': 4326})
+                        self.assertEqual(
+                            gpkg,
+                            geopackage.dumps(obj, big_endian=token == '>')
+                        )
+
+    def test_loads_3dm_envelope(self):
+        geom = {'type': 'Point', 'coordinates': [1.0, 2.0]}
+        gpkg = self._build_gpkg(
+            '<', 3, (1.0, 5.0, 2.0, 6.0, 3.0, 7.0), geom
+        )
+        self.assertEqual(
+            (1.0, 2.0, 3.0, 5.0, 6.0, 7.0), geopackage.loads(gpkg)['bbox']
+        )
 
 
 class TestRoundTrip(unittest.TestCase):
@@ -228,7 +281,7 @@ class TestRoundTrip(unittest.TestCase):
                     [20.0, 20.0]
                 ]
             ],
-            'bbox': (20.0, 170.0, 10.0, 140.0)
+            'bbox': (20.0, 10.0, 170.0, 140.0)
         }
 
         loads_result = geopackage.loads(expected_dumps)
