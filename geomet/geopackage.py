@@ -75,7 +75,9 @@ def dumps(obj, big_endian=True):
     ```
 
     Then an envelope will be added to the geopackage header
-    with this information.
+    with this information. The values are expected in GeoJSON order
+    (all minimums, then all maximums) and are written in the order
+    which geopackage requires (minimum and maximum of each axis).
 
 
     If the geometry's coordinates are empty (an empty list)
@@ -362,7 +364,7 @@ def _build_geopackage_header(obj, is_little_endian):
 
     # This has no effect if we have a 0 envelope indicator.
     pack_fmt += ('d' * _indicator_to_dim[envelope_indicator])
-    pack_args.extend(envelope)
+    pack_args.extend(_bbox_to_envelope(envelope))
 
     return _struct.pack(pack_fmt, *pack_args)
 
@@ -410,8 +412,36 @@ def _parse_envelope(envelope_indicator, envelope, is_little_endian):
     :param bool is_little_endian:
         how to pack the bytes in the envelope.
 
-    :return tuple[float]: Geometry envelope.
+    :return tuple[float]: Geometry envelope, in GeoJSON "bbox" order.
     """
     pack_fmt = _endian_token(is_little_endian)
     pack_fmt += ('d' * _indicator_to_dim[envelope_indicator])
-    return _struct.unpack(pack_fmt, envelope)
+    return _envelope_to_bbox(_struct.unpack(pack_fmt, envelope))
+
+
+def _bbox_to_envelope(bbox):
+    """
+    Reorder a GeoJSON bbox (minx, miny, maxx, maxy) to a geopackage
+    envelope (minx, maxx, miny, maxy). Further axes follow the same pattern.
+
+    :param bbox:
+        list or tuple of floats in GeoJSON order.
+
+    :return tuple[float]: The same values in geopackage order.
+    """
+    dims = len(bbox) // 2
+    return tuple(
+        value for axis in zip(bbox[:dims], bbox[dims:]) for value in axis
+    )
+
+
+def _envelope_to_bbox(envelope):
+    """
+    Inverse of :func:`_bbox_to_envelope`.
+
+    :param tuple[float] envelope:
+        values in geopackage order.
+
+    :return tuple[float]: The same values in GeoJSON order.
+    """
+    return envelope[::2] + envelope[1::2]
