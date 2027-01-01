@@ -168,6 +168,54 @@ class MultiPolygonRoundingTestCase(unittest.TestCase):
         self.assertEqual(rounded, expectation)
 
 
+class DimensionRoundingTestCase(unittest.TestCase):
+
+    def test_3d_and_4d(self):
+        for vertex, rounded in (
+            ((1.26, 2.34, 3.48), (1.3, 2.3, 3.5)),
+            ((1.26, 2.34, 3.48, 4.51), (1.3, 2.3, 3.5, 4.5)),
+        ):
+            for geom_type, nest in (
+                ('Point', lambda v: v),
+                ('LineString', lambda v: (v, v)),
+                ('MultiPoint', lambda v: (v, v)),
+                ('Polygon', lambda v: [(v, v, v, v)]),
+                ('MultiLineString', lambda v: [(v, v), (v, v)]),
+                ('MultiPolygon', lambda v: [[(v, v, v, v)]]),
+            ):
+                with self.subTest(type=geom_type, dims=len(vertex)):
+                    geom = {'type': geom_type, 'coordinates': nest(vertex)}
+                    expected = {
+                        'type': geom_type, 'coordinates': nest(rounded)}
+                    self.assertEqual(expected, util.round_geom(geom, 1))
+                    self.assertEqual(geom, util.round_geom(geom))
+
+    def test_empty(self):
+        for geom_type in ('Point', 'LineString', 'MultiPoint'):
+            with self.subTest(type=geom_type):
+                self.assertEqual(
+                    {'type': geom_type, 'coordinates': ()},
+                    util.round_geom({'type': geom_type, 'coordinates': []}, 1))
+
+
+class GeometryCollectionRoundingTestCase(unittest.TestCase):
+
+    def test_nested(self):
+        def collection(x, y):
+            point = {'type': 'Point', 'coordinates': (x, y)}
+            line = {'type': 'LineString', 'coordinates': ((x, y), (y, x))}
+            return {
+                'type': 'GeometryCollection',
+                'geometries': [
+                    point,
+                    {'type': 'GeometryCollection', 'geometries': [line]},
+                ],
+            }
+
+        self.assertEqual(
+            collection(1.3, 2.3), util.round_geom(collection(1.26, 2.34), 1))
+
+
 class FlattenMultiDimTestCase(unittest.TestCase):
 
     def test_1d(self):
