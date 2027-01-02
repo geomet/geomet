@@ -213,15 +213,13 @@ def _round_and_pad(value, decimals):
     :return:
         str of the rounded value
     """
-    if isinstance(value, int) and decimals != 0:
-        # If the coordinate is an integer and decimals is non-zero,
-        # convert it to a float for padding.
-        value = float(value)
-
-    elif decimals == 0:
+    if decimals == 0:
         # if get a `decimals` value of 0, we want to return an int.
         return repr(int(round(value, decimals)))
 
+    # Convert integers to float for padding. Other number types, such as NumPy
+    # scalars, also need this because their `repr` is not a plain number.
+    value = float(value)
     rounded = round(value, decimals)
 
     if 'e' in repr(rounded):

@@ -20,6 +20,8 @@ except ImportError:
 import geomet
 import unittest
 
+from decimal import Decimal
+
 from geomet import wkt
 
 
@@ -1281,6 +1283,22 @@ class TestRoundAndPad(unittest.TestCase):
 
         for args, expected in test_cases:
             self.assertEqual(expected, wkt._round_and_pad(*args))
+
+    def test_other_number_types(self):
+        class NumpyLikeFloat(float):
+            # Mimics numpy.float64, which is a subclass of float
+            def __round__(self, ndigits=None):
+                return NumpyLikeFloat(round(float(self), ndigits))
+
+            def __repr__(self):
+                return 'np.float64(%s)' % float(self)
+
+        for num_type in (NumpyLikeFloat, Decimal):
+            geom = dict(type='Point', coordinates=[num_type('1.5'),
+                                                   num_type('-2')])
+            self.assertEqual('POINT (1.500 -2.000)',
+                             wkt.dumps(geom, decimals=3))
+            self.assertEqual('POINT (2 -2)', wkt.dumps(geom, decimals=0))
 
 
 class TestMisc(unittest.TestCase):
