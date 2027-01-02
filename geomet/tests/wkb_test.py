@@ -130,6 +130,47 @@ class PointTestCase(unittest.TestCase):
     def test_loads_2d_srid4326(self):
         self.assertEqual(self.pt2d_srid4326, wkb.loads(self.pt2d_srid4326_wkb))
 
+    def test_loads_ewkb_z_srid4326(self):
+        # PostGIS ST_GeomFromEWKT('SRID=4326;POINT Z(5 50 15)')
+        pt_ewkb = bytes.fromhex(
+            '01010000A0E61000000000000000001440'
+            '00000000000049400000000000002E40'
+        )
+        expected = dict(
+            type='Point',
+            coordinates=[5.0, 50.0, 15.0],
+            meta=dict(srid=4326),
+            crs={'properties': {'name': 'EPSG4326'}, 'type': 'name'},
+        )
+        self.assertEqual(expected, wkb.loads(pt_ewkb))
+
+    def test_loads_ewkb_z_no_srid(self):
+        # EWKB POINT Z (0x80000001) without SRID flag
+        pt_ewkb = b'\x00\x80\x00\x00\x01' + self.pt3d_wkb[5:]
+        self.assertEqual(self.pt3d, wkb.loads(pt_ewkb))
+
+    def test_loads_ewkb_zm_srid4326(self):
+        # EWKB POINT ZM with SRID flag (0x80 | 0x40 | 0x20 == 0xE0)
+        pt_ewkb = (
+            b'\x01\x01\x00\x00\xe0'
+            b'\xe6\x10\x00\x00'
+            + self.pt4d_wkb[5:]
+        )
+        expected = dict(
+            self.pt4d,
+            meta=dict(srid=4326),
+            crs={'properties': {'name': 'EPSG4326'}, 'type': 'name'},
+        )
+        self.assertEqual(expected, wkb.loads(pt_ewkb))
+
+    def test_loads_ewkb_invalid_flag_combination(self):
+        # Reject unknown flag bit (0x10)
+        with self.assertRaises(ValueError):
+            wkb.loads(b'\x00\x10\x00\x00\x01' + self.pt3d_wkb[5:])
+        # Reject EWKB Z flag combined with ISO Z type offset (0x03e9)
+        with self.assertRaises(ValueError):
+            wkb.loads(b'\x00\x80\x00\x03\xe9' + self.pt3d_wkb[5:])
+
 
 class LineStringTestCase(unittest.TestCase):
 
@@ -224,6 +265,28 @@ class LineStringTestCase(unittest.TestCase):
 
     def test_loads_2d_srid1234(self):
         self.assertEqual(self.ls2d_srid1234, wkb.loads(self.ls2d_srid1234_wkb))
+
+    def test_loads_ewkb_m_srid4269(self):
+        # PostGIS EWKB LINESTRING M with SRID=4269 (0x40 | 0x20 == 0x60)
+        ls_ewkb = (
+            b'\x01\x02\x00\x00\x60\xad\x10\x00\x00\x02\x00\x00\x00'
+            b'\x00\x00H\xc8\xc3WV\xc0\x00\x00\xc0,H\xa0E@'
+            b'\x00\x00\x00\x00\x00\x00Y@'
+            b'\x00\x00x\x06\x90WV\xc0\x00\x00\xb0\xa5X\xa0E@'
+            b'\x00\xc4\x86\xa7W\x9eV@'
+        )
+        result = wkb.loads(ls_ewkb)
+        self.assertEqual('LineString', result['type'])
+        self.assertEqual(dict(srid=4269), result['meta'])
+        self.assertEqual(
+            {'properties': {'name': 'EPSG4269'}, 'type': 'name'},
+            result['crs'],
+        )
+        self.assertEqual(2, len(result['coordinates']))
+        self.assertEqual(0.0, result['coordinates'][0][2])
+        self.assertEqual(100.0, result['coordinates'][0][3])
+        self.assertEqual(0.0, result['coordinates'][1][2])
+        self.assertAlmostEqual(90.4741, result['coordinates'][1][3], places=4)
 
 
 class PolygonTestCase(unittest.TestCase):
